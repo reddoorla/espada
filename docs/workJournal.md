@@ -261,3 +261,15 @@ for heroes would be a site-wide choice and is not made here.
 Not done here: the source photos under `src/lib/assets` are still 160 MB and
 make the build take about four minutes (this build took over fifteen in a busy
 container); re-encoding them is a separate change.
+
+## 2026-12-22 — Without JavaScript the splash scrim no longer covers every page (F03-04)
+
+The layout server-renders a full-screen scrim (`fixed w-screen h-screen z-40`, `#140F09`) because `isTransitioning` starts `true`, and only `onMount` clears it. So a visitor whose script is off, blocked or failed to load got the scrim and nothing else: a dark blank page on every route. The Reddoor-wide review found it (slice F03, finding F03-04) in the live `/about` markup, where the only `<noscript>` was the Typekit link.
+
+The scrim now carries a class, `splash-scrim`, and `app.html`'s existing `<noscript>` gains one rule, `.splash-scrim { display: none }`. A browser applies `<noscript>` content only when scripting is off, so a visitor with script sees exactly what they saw before: the same scrim, the same 250 ms minimum and the same 700 ms fade. There is no CSP on this site to refuse the inline style (that absence is its own finding, F03-09; whoever adds a CSP must allow this rule or move it to a stylesheet).
+
+`tests/smoke/no-js.spec.ts` loads each smoke route with `javaScriptEnabled: false` and asserts the scrim is in the markup (count 1) and hidden. The count matters: without it, renaming the class would leave the test measuring nothing and passing. Mutant: with the `<noscript>` rule removed, all 6 cases go red on `toBeHidden`; with it, 6 pass.
+
+Not done: the scrim still costs script visitors the wait before first paint on every page. Removing it from the server render is a visible design change and is the operator's call.
+
+Lands on `staging`. Production gets it when the operator promotes `staging` to `main`.

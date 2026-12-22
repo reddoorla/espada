@@ -104,7 +104,7 @@
 
 {#if isTransitioning}
   <div
-    class="bg-[#140F09] z-40 fixed w-screen h-screen top-0 left-0 pointer-events-none"
+    class="splash-scrim bg-[#140F09] z-40 fixed w-screen h-screen top-0 left-0 pointer-events-none"
     out:fade={{ duration: reducedMotion ? 0 : 700 }}
   ></div>
 {/if}
