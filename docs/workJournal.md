@@ -224,9 +224,8 @@ This merge is the bring-main step before that promotion: `main` d2a9d82 into `st
 
 ## 2026-12-22 — `/login` and one `/about` headshot go through the image pipeline (PR into `staging`)
 
-Two raster imports were the only ones in `src/` without `?as=run`, so Vite
-copied the source files to the build untouched and the pages served them
-whole. Measured on production today at 1280 wide: `/login` transferred
+Two raster imports were the only ones in `src/` without `?as=run`, so they
+skipped the image pipeline and the pages served the full-size files. Measured on production today at 1280 wide: `/login` transferred
 13.70 MB, of which the hero `stripMall.jpg` was 13,456,267 bytes (4096 px wide,
 drawn at most 1280); `/about` transferred 1.90 MB, of which `brent.jpeg` was
 1,266,650 bytes (2490 px wide, drawn 589). `SubHero` renders the string branch
@@ -248,6 +247,16 @@ What hid it: the smoke suite checks that routes render, the a11y gate scans a
 fixture page, and Lighthouse in this repo scores that same fixture, so no gate
 ever weighed a real page. The 11-25 fleet spot check loaded `/login` and saw 200. Found by the 12-22 Reddoor-wide review (slice F03), which summed
 `content-length` per page.
+
+What does change for a visitor, found by the review and not by my first
+check (which ran at device scale 1 and at most 1280 wide): the pipeline's
+widest file is 1920 px, so on a screen that wants more than 1920 image pixels
+(a 2x laptop, a 1440p or 4K monitor) the `/login` hero is now upscaled where
+the 4096 px original was downscaled. That is how the other three heroes
+already behave, under the same 30% black overlay. Both images also gain the
+blur-up placeholder and `width`/`height` attributes the other images have, and
+the headshot becomes `loading="lazy"` like its seven siblings. A 2560 px rung
+for heroes would be a site-wide choice and is not made here.
 
 Not done here: the source photos under `src/lib/assets` are still 160 MB and
 make the build take about four minutes (this build took over fifteen in a busy
