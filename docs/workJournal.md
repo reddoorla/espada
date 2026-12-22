@@ -289,3 +289,19 @@ What a visitor sees: someone who types `/home` gets the site's 404 page and not 
 Not done: `/home` is not redirected to `/`. A redirect is a choice about a URL nobody links to, and the finding asked for the 404.
 
 Lands on `staging`.
+
+## 2026-12-22 — A `cookie` pin that matches nothing and three `allowBuilds` lines with no package are gone (F03-19)
+
+The Reddoor-wide review (slice F03, finding F03-19) ran `pnpm why` on each pin in `pnpm-workspace.yaml`. The `cookie@<0.7.0` override matches nothing: the tree holds one `cookie`, 2.0.2, which `@sveltejs/kit` 3.5.3 asks for as `^2.0.1`. Its comment said kit "still declares ^0.6.0", which stopped being true with kit 3. `allowBuilds` named `@scarf/scarf`, `esbuild` and `protobufjs`; none of the three is in the lockfile (`sharp`, the control, is).
+
+This removes the override, its comment, and the three `allowBuilds` lines, and leaves a note of what went and why. The `sharp` override stays: `imagetools-core` 6 still declares `^0.33.1`.
+
+Proof that nothing moved. In place: `pnpm install --frozen-lockfile` refuses the old lockfile (`ERR_PNPM_LOCKFILE_CONFIG_MISMATCH`); `pnpm install --lockfile-only` changes one line of `pnpm-lock.yaml`, the `cookie` entry in its own `overrides:` list, and no resolved version; the frozen install passes after. From scratch, with no lockfile and the new file: `cookie` 2.0.2, `sharp` 0.35.6, and no `esbuild`, `protobufjs` or `@scarf/scarf` at all. A clean install with build scripts is what CI runs, and it is the check that no listed-nowhere build script now stops the install.
+
+One consequence to know: pnpm fails an install when a package with a build script is not listed in `allowBuilds`. With the `@scarf/scarf: false` line gone, a future dependency that brings `@scarf/scarf` back will stop the install until someone lists it, where before it was silently refused. That is the safer of the two behaviours, and the new comment in the file says so.
+
+`pnpm audit` is the same before and after: 1 critical, against pnpm itself (12.5.1 from `packageManager`; GHSA-jg5c-8mvg-5wph, fixed in 12.10.0). It is new today, has nothing to do with these pins, and is a fleet change recorded for the review, not made here.
+
+Not done: `minimumReleaseAge: 0`, which turns off pnpm's release-age hold. The finding names it and asks for no change; whether the hold should be on is a fleet decision.
+
+No runtime code, no rendered byte. Lands on `staging`.

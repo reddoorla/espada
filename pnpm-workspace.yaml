@@ -1,18 +1,17 @@
 allowBuilds:
-  # migrate each package from the old onlyBuiltDependencies here as `name: true`
-  "@scarf/scarf": false
-  esbuild: true
-  protobufjs: true
+  # A package that runs a build script must be listed here (`name: true` to let
+  # it, `name: false` to refuse); pnpm fails the install on one that is not.
+  # Removed 2026-12-22 (F03-19): `@scarf/scarf`, `esbuild` and `protobufjs`,
+  # none of which is in the lockfile.
   sharp: true
 minimumReleaseAge: 0
 
-# Transitive-dependency security pins (same idiom as reddoor-starter/-maintenance —
+# Transitive-dependency security pin (same idiom as reddoor-starter/-maintenance —
 # pnpm 11 reads overrides HERE, not package.json). Cleared 2026-07-26:
-#   - cookie <0.7.0: out-of-bounds chars in name/path/domain (GHSA-pxg6-pf52-xh8x) — the
-#     one runtime-scope alert; via @sveltejs/kit, which still declares ^0.6.0
 #   - sharp <0.35.0: inherited libvips CVEs (GHSA-f88m-g3jw-g9cj) — dev/build-only, via
 #     @zerodevx/svelte-img > vite-imagetools 6 > imagetools-core 6; unifies on the
 #     0.35.x line the repo already ships as a direct devDep
+# Removed 2026-12-22 (F03-19): the `cookie <0.7.0` pin of the same date. The
+# only cookie in the tree is 2.0.2, which @sveltejs/kit 3 asks for (^2.0.1).
 overrides:
-  cookie@<0.7.0: ">=0.7.0 <1"
   sharp@<0.35.0: ">=0.35.0 <0.36"
