@@ -51,7 +51,7 @@ for (const route of smokeRoutes) {
   });
 }
 
-test("404 page renders the custom error component", async ({ page }) => {
+test("an unknown path, and /home, answer 404 with the error page", async ({ page }) => {
   // The browser logs a top-level "Failed to load resource: 404" for the page
   // itself — expected on a 404 route, not a bug. Allow it here.
   const errors = attachConsoleWatcher(page, [/Failed to load resource.*404/i]);
