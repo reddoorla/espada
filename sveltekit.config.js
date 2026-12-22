@@ -20,12 +20,4 @@ if (process.env.VITE_REDDOOR_GATE_FIXTURES && process.env.NETLIFY) {
 // `alias`, which kit 3 no longer provides.
 export default createKitConfig({
   adapter: adapter({ edge: false, split: false }),
-  prerender: {
-    // The `[uid]` route enumerates every Prismic `page` (incl. the "contact"
-    // UID) and emits `/contact` as a prerender entry. The dedicated
-    // `/contact` route is now `prerender = false` (it hosts a form action),
-    // so that generated entry no longer matches a prerenderable route. Ignore
-    // the mismatch — `/contact` is served dynamically by its own route.
-    handleEntryGeneratorMismatch: "ignore",
-  },
 });

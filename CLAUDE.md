@@ -28,11 +28,10 @@ run the four gates yourself before pushing. CI is the org's reusable workflow
   `property-management`, `development-and-investments`, `login`) are
   hand-written Svelte with imported images; Prismic supplies their title and
   meta fields and little else. Editing that copy means editing code.
-- **The `[uid]` catch-all renders nothing.** Its `+page.svelte` is an empty
-  `<script></script>`, but its `entries()` enumerates every `page` document and
-  `sitemap.xml` lists every one. A `page` doc whose uid has no matching named
-  route folder therefore ships as a blank prerendered URL that is advertised to
-  crawlers. Add the route folder, or don't publish the document.
+- **The `[uid]` catch-all answers 404, always.** Every page is a named route
+  folder; a `page` doc whose uid has no folder (today only `home`, served at
+  `/`) gets a 404 at `/<uid>` and is left out of `sitemap.xml`. A new page
+  needs its route folder and its line in the sitemap's `PAGE_PATHS`.
 - **`src/lib/slices/index.ts` and `prismicio-types.d.ts` are generated** by
   the Prismic CLI (`pnpm prismic:gen`; Slice Machine is gone, deprecated by
   Prismic 2026-09-18). Edit a model's JSON, regenerate, commit both; the

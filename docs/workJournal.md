@@ -273,3 +273,19 @@ The scrim now carries a class, `splash-scrim`, and `app.html`'s existing `<noscr
 Not done, and still open: `<noscript>` applies only when scripting is switched off. A visitor whose scripting is on but whose bundle is blocked, fails to load or throws before `onMount` still gets the scrim for good; fixing that means taking the scrim out of the server render or clearing it without the bundle. My first draft of this entry said this PR covered those visitors too, and review round 1 caught it. Below 1024 wide the menu button is script-only, so a visitor without script on a phone can read the page they landed on but has no header navigation. And the scrim still costs script visitors the wait before first paint on every page. Removing it from the server render is a visible design change and is the operator's call.
 
 Lands on `staging`. Production gets it when the operator promotes `staging` to `main`.
+
+## 2026-12-22 — `/home` answers 404 instead of a blank page (F03-07)
+
+The Reddoor-wide review (slice F03, finding F03-07) found a live blank page. Prismic holds six `page` documents; five have a named route folder and the sixth, `home`, is served at `/`. The `[uid]` catch-all's `entries()` listed all six, and its `+page.svelte` is an empty `<script></script>`, so the build also wrote `build/home.html`: 6,553 bytes, a 200, with the five nav labels as its only text and `<title>Espada</title>`. CLAUDE.md warned about this trap for any future uid and did not know the one page it had already caught.
+
+The catch-all's `load` now answers 404 for every uid and has no `entries()`. Nothing real was served by it: every page on this site is a named folder, and an unknown path already reached this load and got its 404 from the failed Prismic lookup. With no entry generator left, `handleEntryGeneratorMismatch: "ignore"` in `sveltekit.config.js` had nothing to ignore (it existed because `entries()` emitted `/contact`, which is not prerenderable), so it is gone, and `tests/kit-config.spec.ts` no longer asserts it.
+
+`sitemap.xml` used to map every `page` uid to `/<uid>`, which would advertise the next folderless document. It now lists only the six uids that have a route (`PAGE_PATHS`), so a new page needs its folder and its line there. Today's output is the same six URLs.
+
+Measured on a clean build (5m00s): no `build/home.html`; `build/sitemap.xml` holds the same six `<loc>` lines as staging's. The smoke suite's 404 case now also requests `/home` and expects 404: 17 of 17 pass. Mutant, the old `load` and `entries()` put back: that case goes red, "HTTP status for /home, expected 404, received 200".
+
+What a visitor sees: someone who types `/home` gets the site's 404 page and not an empty one. No link on the site points there and the sitemap never listed it. The 404 page itself is kit's bare default here (a status and a message under the nav); making it useful is a separate, visible change.
+
+Not done: `/home` is not redirected to `/`. A redirect is a choice about a URL nobody links to, and the finding asked for the 404.
+
+Lands on `staging`.
