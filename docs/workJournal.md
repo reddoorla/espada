@@ -246,8 +246,7 @@ of 255, which is re-encoding.
 
 What hid it: the smoke suite checks that routes render, the a11y gate scans a
 fixture page, and Lighthouse in this repo scores that same fixture, so no gate
-ever weighed a real page. The 11-25 fleet spot check loaded `/login` and saw
-200. Found by the 12-22 Reddoor-wide review (slice F03), which summed
+ever weighed a real page. The 11-25 fleet spot check loaded `/login` and saw 200. Found by the 12-22 Reddoor-wide review (slice F03), which summed
 `content-length` per page.
 
 Not done here: the source photos under `src/lib/assets` are still 160 MB and
