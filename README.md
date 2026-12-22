@@ -36,7 +36,7 @@ Set `VITE_PRISMIC_ENVIRONMENT` in a local `.env` to point at a non-default Prism
 
 ## Structure
 
-- `src/routes/` — pages. Public routes live under `[[preview=preview]]/` so Prismic preview mode works on every page. Named routes (`about`, `contact`, `property-management`, `development-and-investments`, `login`) are file-based; `[uid]` resolves arbitrary Prismic `page` documents.
+- `src/routes/` — pages. Public routes live under `[[preview=preview]]/` so Prismic preview mode works on every page. Named routes (`about`, `contact`, `property-management`, `development-and-investments`, `login`) are file-based; `[uid]` catches every other path and answers 404.
 - `src/lib/components/` — the components actually rendered by the site (kept lean — unused starter components were removed).
 - `src/lib/slices/` — Prismic slices (currently `RichText`).
 - `src/lib/prismicio.js` — Prismic client + route resolver.

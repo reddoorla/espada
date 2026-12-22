@@ -7,14 +7,18 @@ import { SITE_URL } from "$lib/site";
 // Prerendered alongside the rest of the site, so it's a static file Netlify serves.
 export const prerender = true;
 
-// Prismic document type -> public path. `page` is the only type; the home doc
-// lives at `/`, every other `page` doc renders at `/<uid>`. The named route
-// folders (/about, /contact, /property-management, /login,
-// /development-and-investments) each render the `page` doc of that same UID, so
-// this one mapping covers every public route.
-/** @type {Record<string, (uid: string) => string>} */
-const TYPE_PATHS = {
-  page: (uid) => (uid === "home" ? "/" : `/${uid}`),
+// The `page` documents that have a route: the home doc at `/` and one named
+// route folder per uid under `src/routes/[[preview=preview]]/`. A `page` doc
+// with any other uid has no page to show (the `[uid]` catch-all answers 404),
+// so it is not listed. Add the uid here when you add its route folder.
+/** @type {Record<string, string>} */
+const PAGE_PATHS = {
+  home: "/",
+  about: "/about",
+  contact: "/contact",
+  login: "/login",
+  "property-management": "/property-management",
+  "development-and-investments": "/development-and-investments",
 };
 
 export async function GET({ fetch }) {
@@ -24,9 +28,9 @@ export async function GET({ fetch }) {
   const seen = new Set();
   const urls = [];
   for (const doc of docs) {
-    const build = TYPE_PATHS[doc.type];
-    if (!build || !doc.uid) continue;
-    const loc = SITE_URL + build(doc.uid);
+    const path = doc.type === "page" && doc.uid ? PAGE_PATHS[doc.uid] : undefined;
+    if (!path) continue;
+    const loc = SITE_URL + path;
     if (seen.has(loc)) continue;
     seen.add(loc);
     const lastmod = doc.last_publication_date?.slice(0, 10);
