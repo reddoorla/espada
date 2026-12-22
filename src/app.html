@@ -19,6 +19,13 @@
     />
     <noscript>
       <link rel="stylesheet" href="https://use.typekit.net/noj4tji.css" />
+      <!-- The layout server-renders its splash scrim and only script removes
+           it, so without script it would cover every page for good. -->
+      <style>
+        .splash-scrim {
+          display: none;
+        }
+      </style>
     </noscript>
     <meta name="google-site-verification" content="jb5KKY9pwHP44GvDSe_BufjvcS0k8d0Of1pVQVwfgYc" />
     %sveltekit.head%
