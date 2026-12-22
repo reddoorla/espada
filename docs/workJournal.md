@@ -221,3 +221,43 @@ Checked through maintenance's own reader (`readSiteConfig` in `src/audits/util/s
 The 12-10 cockpit flagged this site with one critical and two high advisories, all three in `cross-spawn` (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f; Windows-only command and argument injection), reached only through `eslint` in dev tooling. The card asked for a pnpm override. Measured first, it was not needed: `staging`'s lockfile already resolved `cross-spawn` 7.1.2 (Renovate's 12-01 lock-file maintenance), which clears all three (fixed `>=7.1.1`), and only `main` still had 7.0.6. The staging-flow preset sends lock-file maintenance to `staging`, so a transitive fix reaches `main`, which the nightly audits, only through a promotion. The belief corrected: "still present after the lockfile window" did not mean Renovate had failed. It meant the window's output was waiting on `staging`. The operator chose promotion over an override (reddoor-workspace `decisions/2026-12-10-1817-cross-spawn-fixed-on-staging-awaits-promotion.md`).
 
 This merge is the bring-main step before that promotion: `main` d2a9d82 into `staging` c82f3c7 by maintenance's `scripts/staging-bring-main.mjs` (it checks that no dependency went back a version on either side, and found none). Re-resolving the lockfile also took 39 package versions that neither branch had, newer in-range releases from the registry, among them `@sveltejs/kit@3.5.2`, `rolldown@1.5.0`, `typescript-eslint@8.75.0`, `vite@8.4.2`. They reach production with the promotion, and this PR's CI and the staging deploy are where they are first exercised. From `main` the merge brings `.github/workflows/renovate.yml`, `.nvmrc`, `pnpm-lock.yaml`. On the merged tree `cross-spawn` is 7.1.2 only, and neither `pnpm audit` nor `pnpm audit --prod` reports any `cross-spawn` advisory. Three moderates remain in the full audit and are out of this card's scope. The promotion PR to `main` is the operator's to merge.
+
+## 2026-12-22 — `/login` and one `/about` headshot go through the image pipeline (PR into `staging`)
+
+Two raster imports were the only ones in `src/` without `?as=run`, so they
+skipped the image pipeline and the pages served the full-size files. Measured on production today at 1280 wide: `/login` transferred
+13.70 MB, of which the hero `stripMall.jpg` was 13,456,267 bytes (4096 px wide,
+drawn at most 1280); `/about` transferred 1.90 MB, of which `brent.jpeg` was
+1,266,650 bytes (2490 px wide, drawn 589). `SubHero` renders the string branch
+with `loading="eager" fetchpriority="high"`, so the 13 MB file was also the
+page's LCP request.
+
+The fix is the suffix on both imports. `SubHero` and `SquareImage` already
+branch on `typeof src === "object"` and give the two branches the same classes,
+and every other page takes the object branch, so nothing else changes. Measured
+on a local production build against production, image bytes per page:
+`/login` 13,458,438 → 157,240 at 1280, → 49,460 at 900, → 14,339 at 390;
+`/about` 1,603,802 → 380,092 at 1280, 1,502,372 → 280,833 at 900,
+1,332,515 → 73,376 at 390. Page height and the two images' boxes are identical
+at all three widths (`/login` 1213, 1251 and 1217 px tall; `/about` 7310, 5912
+and 7614), and the mean pixel difference over the image regions is 0.8 to 2.6
+of 255, which is re-encoding.
+
+What hid it: the smoke suite checks that routes render, the a11y gate scans a
+fixture page, and Lighthouse in this repo scores that same fixture, so no gate
+ever weighed a real page. The 11-25 fleet spot check loaded `/login` and saw 200. Found by the 12-22 Reddoor-wide review (slice F03), which summed
+`content-length` per page.
+
+What does change for a visitor, found by the review and not by my first
+check (which ran at device scale 1 and at most 1280 wide): the pipeline's
+widest file is 1920 px, so on a screen that wants more than 1920 image pixels
+(a 2x laptop, a 1440p or 4K monitor) the `/login` hero is now upscaled where
+the 4096 px original was downscaled. That is how the other three heroes
+already behave, under the same 30% black overlay. Both images also gain the
+blur-up placeholder and `width`/`height` attributes the other images have, and
+the headshot becomes `loading="lazy"` like its seven siblings. A 2560 px rung
+for heroes would be a site-wide choice and is not made here.
+
+Not done here: the source photos under `src/lib/assets` are still 160 MB and
+make the build take about four minutes (this build took over fifteen in a busy
+container); re-encoding them is a separate change.

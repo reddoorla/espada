@@ -6,7 +6,7 @@
   import Footer from "$lib/components/Footer.svelte";
   import { slide } from "svelte/transition";
 
-  import brent from "$lib/assets/images/about/headshots/brent.jpeg";
+  import brent from "$lib/assets/images/about/headshots/brent.jpeg?as=run";
 
   import Don from "$lib/assets/images/about/headshots/Don.jpg?as=run";
 

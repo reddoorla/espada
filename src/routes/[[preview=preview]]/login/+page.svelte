@@ -1,5 +1,5 @@
 <script lang="ts">
-  import stripMall from "$lib/assets/images/login/stripMall.jpg";
+  import stripMall from "$lib/assets/images/login/stripMall.jpg?as=run";
   import SubHero from "$lib/components/SubHero.svelte";
   import ContentWidth from "$lib/components/ContentWidth/ContentWidth.svelte";
   import Footer from "$lib/components/Footer.svelte";
