@@ -220,7 +220,7 @@ button {
 /* The layout's splash scrim, for a visitor whose script never arrives. Script
    normally fades the scrim and removes it (+layout.svelte, the same 700ms); if
    it has not by 2.5s, this clears it. Production's script starts its own fade
-   0.4 to 2.0s after the scrim appears (measured 2026-12-24, the longest on a
+   0.5 to 1.9s after the scrim appears (measured 2026-12-24, the longest on a
    throttled connection). The layout turns this off once the visitor navigates. */
 .splash-scrim {
   animation: splash-scrim-clear 700ms linear 2.5s forwards;

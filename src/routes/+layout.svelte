@@ -104,15 +104,18 @@
   {/if}
 </svelte:head>
 
-<!-- The scrim clears itself in CSS if script never arrives (app.css). A click
-     during the intro's fade reuses this element, and the CSS timer with it, so
-     from the first navigation on that timer is off. -->
+<!-- Two layers, because two things can clear the scrim. The outer one carries
+     the CSS timer for when script never arrives (app.css); the inner one is
+     script's own fade. On one element they fight: a click during the fade makes
+     Svelte reuse it, timer and part-cleared opacity included. From the first
+     navigation on, the timer is off. -->
 {#if isTransitioning}
   <div
-    class="splash-scrim bg-[#140F09] z-40 fixed w-screen h-screen top-0 left-0 pointer-events-none"
+    class="splash-scrim z-40 fixed w-screen h-screen top-0 left-0 pointer-events-none"
     style:animation={hasNavigated ? "none" : undefined}
-    out:fade={{ duration: reducedMotion ? 0 : 700 }}
-  ></div>
+  >
+    <div class="bg-[#140F09] w-full h-full" out:fade={{ duration: reducedMotion ? 0 : 700 }}></div>
+  </div>
 {/if}
 
 {#if isOverlayVisible}

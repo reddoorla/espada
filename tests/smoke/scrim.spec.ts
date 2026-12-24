@@ -16,7 +16,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
       });
       await page.goto("/", { waitUntil: "domcontentloaded" });
       const scrim = page.locator(".splash-scrim");
-      // Any shorter and it would cut into the fade script runs itself.
+      // Later than script starts its own fade, even on a slow connection.
       await expect(scrim).toHaveCSS("animation-delay", "2.5s");
       await expect(scrim).toHaveCSS("opacity", "0", { timeout: 10_000 });
       // Still in the page: CSS cleared it, not script.
