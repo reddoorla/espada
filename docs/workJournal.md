@@ -328,12 +328,14 @@ The form shows five boxes and marks none as required, so it invites a name and a
 
 A phone-only submission now carries one line in the message field, "No message left. Please call.", which is what the ingest needs and what the client reads in the notification beside the name and number. The ingest rule itself is shared by every fleet site and was left alone. The finding's own fix was to make the email box required; that would have turned the same visitor away more politely. Run through the real normaliser and spam scorer in reddoorla/reddoor-maintenance, the phone-only lead is accepted and scores 0. The line is 29 characters on purpose: from 40 up, the ingest compares messages across submissions to find copied spam, and this one is the same every time.
 
-A form with no email, phone or message is now refused here and never sent. Both failure messages used to point at an email address the site does not publish; they now give the phone number from the page's own footer, 210.905.0500, and the failed-send one says what to check: "We couldn't send your message. Please check that you've left an email address or phone number, or call us at 210.905.0500." A message with no email or phone still goes through, as before.
+A form with no email, phone or message is now refused here and never sent. One failure message used to say "try again" and the other to email us, on a site that publishes no address; both now give the phone number from the page's own footer, 210.905.0500, and the failed-send one says what to check: "We couldn't send your message. Please check that you've left a complete email address or phone number, or call us at 210.905.0500." A message with no email or phone still goes through, as before.
 
 The action's options moved to `src/lib/server/contact-action.ts` so that `tests/contact-form.spec.ts` can run the real action against a stand-in ingest: `$app/env/private` does not resolve outside Vite, so nothing in the page's own server file could be tested. No test here had ever run the form before.
 
 One mistake worth keeping: the stand-in first answered `{ id }`, and the shared client counts a send as good only on `{ ok: true }`, so the name-and-phone test was red whatever the code did. The first round of mutations proved nothing for that test and was run again.
 
-Not done, and still true: with JavaScript off, a refused form comes back empty; the boxes have placeholders and no labels (roadmap R80's accessibility batch). Turnstile is unchanged and stays advisory.
+Not done, and still true: with JavaScript off, a refused form comes back empty; the boxes have placeholders and no labels (roadmap R80's accessibility batch). Turnstile is unchanged and stays advisory. An address like `ana@gmail` passes the browser's own check and is refused by the ingest, phone number or not; the message says "complete" for that visitor.
+
+Review (three lenses) found minors only, all folded in: that word, a wrong sentence in this entry, and three things no test held, the probe's `testMode` marker, the line's length, and the reply copy and source URL.
 
 Lands on `staging`.

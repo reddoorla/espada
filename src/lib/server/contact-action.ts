@@ -24,7 +24,7 @@ export function contactActionOptions({
     unavailableMessage: `This form is temporarily unavailable. Please call us at ${PHONE}.`,
     // The one message for every failed send: a form with too little in it, an
     // address the ingest refuses, and an outage.
-    errorMessage: `We couldn't send your message. Please check that you've left an email address or phone number, or call us at ${PHONE}.`,
+    errorMessage: `We couldn't send your message. Please check that you've left a complete email address or phone number, or call us at ${PHONE}.`,
     buildPayload: async (form, event) => {
       const field = (name: string) => form.get(name)?.toString().trim() ?? "";
       const email = field("email");
