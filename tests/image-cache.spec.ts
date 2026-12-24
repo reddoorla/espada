@@ -87,6 +87,19 @@ test("a saved handle that holds two underscores still finds its file", async () 
   expect(await run(root)).toEqual(first);
 });
 
+test("a damaged entry is replaced, and a cache that cannot be written does not stop a build", async () => {
+  const first = await run(root);
+  const entry = join(cacheFolder(root), entries(root)[0]);
+  const good = readFileSync(entry, "utf8");
+  writeFileSync(entry, good.slice(0, 200));
+  expect(await run(root)).toEqual(first);
+  expect(JSON.parse(readFileSync(entry, "utf8")).files).toHaveLength(3);
+
+  rmSync(cacheFolder(root), { recursive: true });
+  writeFileSync(cacheFolder(root), "a file where the folder should be");
+  expect(await run(root)).toEqual(first);
+});
+
 test("a changed photo, import or option is converted again", async () => {
   const first = await run(root);
 

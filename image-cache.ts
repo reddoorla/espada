@@ -50,6 +50,15 @@ function describeOption(_name: string, value: unknown): unknown {
   return losesItsValue ? String(value) : value;
 }
 
+// An entry that cannot be read is a miss: the photo is converted again and the entry replaced.
+function readSaved(entry: string): SavedImport | undefined {
+  try {
+    return JSON.parse(readFileSync(entry, "utf8"));
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * `imagetools()` from svelte-img, with each import's finished files kept in
  * node_modules/.cache/svelte-img. vite-imagetools 6 has no cache, so the server
@@ -84,8 +93,8 @@ export function cachedImagetools(
       const directory = join(root, "node_modules/.cache/svelte-img");
       const entry = join(directory, `${key}.json`);
 
-      if (existsSync(entry)) {
-        const saved: SavedImport = JSON.parse(readFileSync(entry, "utf8"));
+      const saved = readSaved(entry);
+      if (saved) {
         const handles = new Map(
           saved.files.map(({ handle, name, base64 }) => [
             handle,
@@ -115,9 +124,13 @@ export function cachedImagetools(
       if (code && files.length) {
         // Renamed into place, so a build running beside this one never reads half a file.
         const partial = `${entry}.${process.pid}`;
-        mkdirSync(directory, { recursive: true });
-        writeFileSync(partial, JSON.stringify({ code, files } satisfies SavedImport));
-        renameSync(partial, entry);
+        try {
+          mkdirSync(directory, { recursive: true });
+          writeFileSync(partial, JSON.stringify({ code, files } satisfies SavedImport));
+          renameSync(partial, entry);
+        } catch (error) {
+          this.warn(`image-cache: could not save ${basename(file)}: ${error}`);
+        }
       }
       return code;
     },
