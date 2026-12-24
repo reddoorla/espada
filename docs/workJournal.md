@@ -321,3 +321,19 @@ The pin is now 12.30.1, the newest 12.x (published 12-17), not the 12.10.0 floor
 One thing for the next promotion: a `pnpm-lock.yaml` conflict resolved by taking `main`'s side whole puts an older header under a 12.30.1 pin, and every frozen install (CI) then fails. Keep `staging`'s side of the header, or run a plain `pnpm install` and commit what it writes. `staging` already conflicts with `main` in the lockfile's dependency document without this change (svelte 5.61.1 against 5.63.0, among others); if #150 merges into `main` first, the header conflicts too.
 
 No runtime code, no rendered byte. Lands on `staging`.
+
+## 2026-12-24 — The splash scrim clears itself when no script arrives (F03-04, the open half)
+
+reddoorla/espada#147 cleared the scrim for a visitor with scripting switched off and left the other case open: scripting on, but the bundle blocked, failed or thrown before `onMount`. That visitor still got a dark page for good. The operator chose the remedy on 12-23: fade it in CSS.
+
+`.splash-scrim` now carries a CSS animation that waits 2.5 s and then fades over 700 ms to `opacity: 0; visibility: hidden`. It is a fallback under the script's own fade and not a replacement for it, because how the intro looks with script is a design call. The 2.5 s comes from production, sampled every frame on `/`, `/about` and `/contact` at 1280 and 390: script starts its fade 0.42 to 0.72 s after the scrim appears on a fast connection, and 0.68 to 1.99 s at 200 KB/s with 150 ms of latency. A visitor whose script takes longer than 2.5 s now sees the page before the script is ready, where they used to go on seeing the dark screen; when the script does arrive, it fades from whatever opacity is left and does not bring the scrim back.
+
+The `<noscript>` rule from #147 stays, so a visitor with scripting off never waits.
+
+One trap. Under `prefers-reduced-motion` the first version set the duration to `1ms`, and the scrim never became hidden: the animation finished at 2500.9999… ms, a rounding step short of its end, with opacity 1e-13 and `visibility: visible` held for good by `forwards`. It looked cleared and was not. `0s` ends exactly. The test runs both motion settings because of this.
+
+`tests/smoke/scrim.spec.ts` aborts every script file, expects the scrim hidden and still in the page (so CSS did it), and checks that something was in fact blocked. Mutants: the animation removed, and the rule made to depend on a class that only script adds; both go red under both motion settings.
+
+Not done: the header's menu button below 1024 wide, the About page's "Show bio" and the accordions still need script.
+
+Lands on `staging`.

@@ -19,8 +19,9 @@
     />
     <noscript>
       <link rel="stylesheet" href="https://use.typekit.net/noj4tji.css" />
-      <!-- The layout server-renders its splash scrim and only script removes
-           it, so without script it would cover every page for good. -->
+      <!-- The layout server-renders its splash scrim. app.css clears it after
+           2.5s when script has not; with scripting off there is no reason to
+           wait, so it never shows. -->
       <style>
         .splash-scrim {
           display: none;
