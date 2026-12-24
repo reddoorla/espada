@@ -368,13 +368,17 @@ Lands on `staging`.
 
 `image-cache.ts` wraps svelte-img's `imagetools()` and keeps each import's finished files in `node_modules/.cache/svelte-img` (28 entries, 40 MB). Measured in a 4-core container: a build takes 301 s before; 147 s with an empty cache, because the second pass reads what the first wrote; and 6 s after that, the gate's build with its extra flag included. The 300 s limit and the a11y assertions are untouched.
 
+On CI the a11y step took 168 to 303 s across the last 14 runs before this, two of them red. It took 24 s on this branch, and 29 s on a commit with an image missing its alt text, which it failed as it should (run 51658886939, reverted).
+
 The output is the same. All 250 image files match the old build in name and in content, and all 310 files match once SvelteKit's per-build version id is taken out. The prototype swapped the names of `starbucks.jpg` and `starbucks2.jpg`, which are the same photo twice; the file name is now part of the key, which costs one extra conversion and removes the swap.
 
 The key is the photo's bytes, its name, the import query, the options, and the installed versions of svelte-img, vite-imagetools, imagetools-core and sharp with its bundled libraries, read from `node_modules` and not written by hand. Options needed care: `JSON.stringify` turns a `URLSearchParams`, a function and a regular expression into nothing, so two different sets of widths would have shared a key.
 
 Two defects found on the way. The prototype put new file handles into the saved code one after another, which could replace a handle it had just written; it is one pass now. My first pattern for a handle stopped at the first `__`, but a handle is random text over letters, digits, `$` and `_`, so about one in 200 would have been cut short and shipped a broken image address in a green build. No handle in the real build had it; reading a saved file showed it.
 
-And one that misled me: the new spec first built its little sites under `test-results/`, and with it in the suite six smoke tests failed, most of them "a key press mounts the Vimeo player" and its siblings. That looked like the sandbox blocking Vimeo. The same tests passed on the untouched branch, so it was not. The smoke specs share one dev server that watches the project folder, and with the spec's files appearing in it, it stopped serving kit's client. Which file does it was not pinned down; a plain file written there by hand did nothing. The spec now builds in the system's temp folder, and all 42 pass.
+Review found a third: a damaged entry failed every later build until someone deleted the folder. It now counts as a miss and is replaced, and a cache that cannot be written is a warning.
+
+And one that misled me: the new spec first built its little sites under `test-results/`, and with it in the suite six smoke tests failed, most of them "a key press mounts the Vimeo player" and its siblings. That looked like the sandbox blocking Vimeo. The same tests passed on the untouched branch, so it was not. The smoke specs share one dev server that watches the project folder, and with the spec's files appearing in it, it stopped serving kit's client. Which file does it was not pinned down; a plain file written there by hand did nothing. The spec now builds in the system's temp folder, and the whole suite passes.
 
 Dev is untouched: it serves photos from memory and never reads or writes the cache. Nothing prunes old entries. A changed photo or a new sharp leaves the old ones behind, which matters only where `node_modules` outlives a build; delete the folder to clear it.
 
