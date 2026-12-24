@@ -31,4 +31,5 @@
       <code>aria-label</code> override is needed.
     </p>
   </section>
+  <img src="/favicon.png" />
 </main>
