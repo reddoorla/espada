@@ -338,4 +338,20 @@ Not done, and still true: with JavaScript off, a refused form comes back empty; 
 
 Review (three lenses) found minors only, all folded in: that word, a wrong sentence in this entry, and three things no test held, the probe's `testMode` marker, the line's length, and the reply copy and source URL.
 
+## 2026-12-24 — The splash scrim clears itself when no script arrives (F03-04, the open half)
+
+reddoorla/espada#147 cleared the scrim for a visitor with scripting switched off and left the other case open: scripting on, but the bundle blocked, failed or thrown before `onMount`. That visitor still got a dark page for good. The operator chose the remedy on 12-23: fade it in CSS.
+
+`.splash-scrim` now carries a CSS animation that waits 2.5 s and then fades over 700 ms to `opacity: 0`. It is a fallback under the script's own fade and not a replacement for it, because how the intro looks with script is a design call. The 2.5 s comes from production, sampled every frame on `/`, `/about` and `/contact` at 1280 and 390: script starts its fade 0.46 to 0.65 s after the scrim appears on a fast connection, and 0.67 to 1.92 s at 200 KB/s with 150 ms of latency. A visitor whose script takes longer than 2.5 s now sees the page before the script is ready, where they used to go on seeing the dark screen; when the script does arrive, it fades from whatever opacity is left and does not bring the scrim back.
+
+Review found the case I had reasoned away. I took every navigation to make a new scrim with a new timer. A click during the intro's own fade makes Svelte reuse the element instead, so the CSS timer, already well along, ran inside the navigation's scrim: the screen went dark, half cleared, jumped back to dark and snapped away. The layout now switches the CSS animation off at the first navigation, since script is plainly running by then. Round 2 found that was half a fix: Svelte also keeps the opacity it read when the first fade began, so after a late script the reused scrim cut to clear instead of fading. The scrim is now two layers, the CSS timer on the outer and script's fade on the inner, and neither can read the other's state.
+
+The `<noscript>` rule from #147 stays, so a visitor with scripting off never waits.
+
+One trap. Under `prefers-reduced-motion` the first version set the duration to `1ms`, and the scrim never quite cleared: the animation finished a rounding step short of its end, and `forwards` held opacity 1e-13 for good. `0s` ends exactly. (That version also ended in `visibility: hidden`, which made a late script's fade snap at the end; it is gone, and the scrim never took clicks anyway.) The test runs both motion settings because of this.
+
+`tests/smoke/scrim.spec.ts` aborts every script file, expects the scrim fully clear and still in the page (so CSS did it), and holds the 2.5 s; a second test holds that the timer is off after a navigation. Mutants, all red: the animation removed, the rule made to depend on a class that only script adds, the delay set to 0, and the navigation guard removed.
+
+Not done: the header's menu button below 1024 wide, the About page's "Show bio" and the accordions still need script.
+
 Lands on `staging`.
