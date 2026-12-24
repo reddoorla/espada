@@ -19,8 +19,9 @@ async function writePhoto(root: string, name: string, color: string): Promise<vo
 
 let root: string;
 
-// Outside the project: the smoke specs' dev server watches this folder, and
-// files appearing under test-results/ left it unable to serve kit's client.
+// Outside the project: Vite gives a root without a package.json the cache folder
+// of the nearest one above it, so under test-results/ the dev server below would
+// replace the smoke specs' own node_modules/.vite while they run.
 test.beforeEach(async () => {
   root = mkdtempSync(join(tmpdir(), "image-cache-"));
   await writePhoto(root, "photo.jpg", "#aa3311");
@@ -124,13 +125,20 @@ test("a changed photo, import or option is converted again", async () => {
   expect(entries(root)).toHaveLength(5);
 });
 
+test("options that differ only in a function do not share an entry", async () => {
+  await run(root, { extendOutputFormats: (formats) => formats });
+  await run(root, { extendOutputFormats: (formats) => ({ ...formats }) });
+  expect(entries(root)).toHaveLength(2);
+});
+
 test("a different version of a package that converts photos converts them again", async () => {
   const [svelteImg, viteImagetools, imagetoolsCore, sharpVersions] = installedVersions();
   const lockfile = readFileSync("pnpm-lock.yaml", "utf8");
   expect(lockfile).toContain(`'@zerodevx/svelte-img@${svelteImg}'`);
   expect(lockfile).toContain(`vite-imagetools@${viteImagetools}:`);
   expect(lockfile).toContain(`imagetools-core@${imagetoolsCore}:`);
-  expect(sharpVersions).toEqual(sharp.versions);
+  expect(lockfile).toContain(`sharp@${(sharpVersions as typeof sharp.versions).sharp}:`);
+  expect(sharpVersions).toHaveProperty("vips");
 
   await run(root);
   await run(root, {}, ["0.0.0", viteImagetools, imagetoolsCore, sharpVersions]);
@@ -154,7 +162,11 @@ test("builds running side by side agree and leave no partial file", async () => 
 test("dev after a build serves the photo itself and leaves the cache alone", async () => {
   await run(root);
   const before = entries(root);
-  const server = await createServer({ ...config(root), server: { port: 0 } });
+  const server = await createServer({
+    ...config(root),
+    cacheDir: join(root, "vite-cache"),
+    server: { port: 0 },
+  });
   try {
     await server.listen();
     const origin = server.resolvedUrls?.local[0];

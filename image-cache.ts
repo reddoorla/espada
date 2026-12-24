@@ -43,11 +43,9 @@ export function installedVersions(): unknown[] {
   return [...versions, createRequire(viteImagetools)("sharp").versions];
 }
 
-// JSON.stringify turns all three of these into nothing, so two different option sets would share a key.
+// JSON.stringify turns both of these into nothing, so two different option sets would share a key.
 function describeOption(_name: string, value: unknown): unknown {
-  const losesItsValue =
-    typeof value === "function" || value instanceof URLSearchParams || value instanceof RegExp;
-  return losesItsValue ? String(value) : value;
+  return typeof value === "function" || value instanceof URLSearchParams ? String(value) : value;
 }
 
 // An entry that cannot be read is a miss: the photo is converted again and the entry replaced.
