@@ -189,7 +189,7 @@ importers:
   .:
     dependencies:
       '@prismicio/client':
-        specifier: ^7.3.1
+        specifier: ^7.24.0
         version: 7.24.0
       '@prismicio/svelte':
         specifier: ^3.0.0
