@@ -395,3 +395,15 @@ The promotion (#157) was checked and green on 12-24 and not yet merged when Reno
 Maintenance's `staging-bring-main.mjs` stopped: pnpm's own merge of the two lockfiles kept a pointer to `globals@17.15.0` and dropped the package ("Broken lockfile"). `pnpm install --lockfile-only --fix-lockfile` on the conflicted file got past it, and what it wrote is `staging`'s lockfile, byte for byte. That is right and not a loss: by the script's own check, `main` has nothing newer than `staging`, and `staging` is ahead on 11 packages, `vite` and `rolldown` among them. So all this merge changes is Renovate's pin in `.github/workflows/renovate.yml`.
 
 A check that lied first: I ran the script's regression check with the lockfiles passed in the wrong shape, and it reported none. It reported none for `main`'s older lockfile too, which cannot be true, and that gave it away.
+
+## 2026-12-26 — Dev reads the build's photos, and Prismic previews use the upstream component (`claude/issue-cleanup-16`, into `staging`)
+
+Closes #88, #117 and #159.
+
+**Photos in dev (#159).** The first load of `/about` on the dev server converted its photos on the spot, about 27 s in a 4-core container, so on a slow runner the smoke tests passed only on a retry. CI builds before it tests, so the photos were already in `node_modules/.cache/svelte-img`. Dev now reads them there. It never writes: a photo no build has saved is converted live, as before. Dev emits no files, so the saved code's file handles become addresses under vite-imagetools' own `/@imagetools/` path, answered by a small middleware in front of its own. Its ids are 40 digits and ours are longer, so the two cannot meet. This corrects the 12-24 entry's "dev is untouched".
+
+**Previews (#117).** The local `PrismicPreview.svelte` existed until `@prismicio/svelte` shipped a kit 3 release; 3.x is that, so the copy is gone. Upstream asks for Prismic's toolbar v5. That made `?path=` reachable: v5 share links carry it, and `redirectToPreviewURL` sends the visitor to it as it came. Every page outside `/preview` is prerendered, so `?path=/about` showed the published page. `/api/preview` now puts `/preview` in front when it is missing.
+
+A test that lied first: the preview test passed, and then failed under a mutation that could not have caused it. It uses the repository's published ref as its token, and the real v5 toolbar, seeing no editor's session, cleared the cookie while the test looked for it. The toolbar is now blocked in that test and its events are sent by hand. So an editor's own draft, in the real toolbar, is still not covered by anything automatic.
+
+**Config gate (#88).** The origin check also sets `CONTEXT` and `NODE_ENV`, as a Netlify production build does.
