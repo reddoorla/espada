@@ -31,7 +31,6 @@ const ASSET_TOKEN = /__VITE_ASSET__([\w$]+)__/g;
 // 64-digit key and the file's place in it. Its own ids are 40 digits long, so
 // the two never meet.
 const DEV_IMAGES = "@imagetools/";
-const DEV_IMAGE = /^([0-9a-f]{64})([0-9a-f]+)$/;
 const cacheFolder = (root: string) => join(root, "node_modules/.cache/svelte-img");
 
 function packageJsonPath(name: string, importer: string): string {
@@ -86,19 +85,21 @@ export function cachedImagetools(
   const convert = plugin.load as unknown as ImagetoolsLoad;
   const setup = JSON.stringify([versions, options], describeOption);
 
+  // What dev has given an address to. Kept here, not read again per request, so
+  // clearing the folder under a running server breaks nothing.
+  const devImages = new Map<string, { name: string; body: Buffer }>();
+
   return {
     ...plugin,
     configureServer(server) {
-      const { base, root } = server.config;
+      const { base } = server.config;
       const prefix = `${base.replace(/\/$/, "")}/${DEV_IMAGES}`;
       server.middlewares.use((req, res, next) => {
-        const [, key, place] = DEV_IMAGE.exec(req.url?.split(prefix)[1] ?? "") ?? [];
-        const file =
-          key && readSaved(join(cacheFolder(root), `${key}.json`))?.files[parseInt(place, 16)];
-        if (!file) return next();
-        res.setHeader("Content-Type", `image/${extname(file.name).slice(1)}`);
+        const image = devImages.get(req.url?.split(prefix)[1] ?? "");
+        if (!image) return next();
+        res.setHeader("Content-Type", `image/${extname(image.name).slice(1)}`);
         res.setHeader("Cache-Control", "max-age=360000");
-        res.end(Buffer.from(file.base64, "base64"));
+        res.end(image.body);
       });
       return (plugin.configureServer as (this: unknown, s: typeof server) => void).call(
         this,
@@ -123,14 +124,14 @@ export function cachedImagetools(
       if (command === "serve") {
         // Dev emits no files: it hands out addresses, and the middleware above answers them.
         if (!saved) return convert.call(this as unknown as LoadContext, id);
-        const places = new Map(
-          saved.files.map(({ handle }, place) => [handle, place.toString(16)]),
-        );
+        const ids = new Map<string, string>();
+        saved.files.forEach(({ handle, name, base64 }, place) => {
+          const id = key + place.toString(16);
+          ids.set(handle, id);
+          devImages.set(id, { name, body: Buffer.from(base64, "base64") });
+        });
         const prefix = `${base.replace(/\/$/, "")}/${DEV_IMAGES}`;
-        return saved.code.replace(
-          ASSET_TOKEN,
-          (_token, old) => `${prefix}${key}${places.get(old)}`,
-        );
+        return saved.code.replace(ASSET_TOKEN, (_token, old) => prefix + ids.get(old));
       }
       if (saved) {
         const handles = new Map(

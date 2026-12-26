@@ -194,6 +194,8 @@ test("dev after a build serves what the build saved", async () => {
   const sources = [...new Set(code.match(/\/@imagetools\/[0-9a-f]+/g))];
   expect(sources, code).toHaveLength(3);
   expect(code).not.toContain("__VITE_ASSET__");
+  // Clearing the folder is how a stale entry is dropped; the running server goes on.
+  rmSync(cacheFolder(root), { recursive: true });
   const bodies = [];
   for (const src of sources) {
     const image = await get(src);
