@@ -221,3 +221,177 @@ Checked through maintenance's own reader (`readSiteConfig` in `src/audits/util/s
 The 12-10 cockpit flagged this site with one critical and two high advisories, all three in `cross-spawn` (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f; Windows-only command and argument injection), reached only through `eslint` in dev tooling. The card asked for a pnpm override. Measured first, it was not needed: `staging`'s lockfile already resolved `cross-spawn` 7.1.2 (Renovate's 12-01 lock-file maintenance), which clears all three (fixed `>=7.1.1`), and only `main` still had 7.0.6. The staging-flow preset sends lock-file maintenance to `staging`, so a transitive fix reaches `main`, which the nightly audits, only through a promotion. The belief corrected: "still present after the lockfile window" did not mean Renovate had failed. It meant the window's output was waiting on `staging`. The operator chose promotion over an override (reddoor-workspace `decisions/2026-12-10-1817-cross-spawn-fixed-on-staging-awaits-promotion.md`).
 
 This merge is the bring-main step before that promotion: `main` d2a9d82 into `staging` c82f3c7 by maintenance's `scripts/staging-bring-main.mjs` (it checks that no dependency went back a version on either side, and found none). Re-resolving the lockfile also took 39 package versions that neither branch had, newer in-range releases from the registry, among them `@sveltejs/kit@3.5.2`, `rolldown@1.5.0`, `typescript-eslint@8.75.0`, `vite@8.4.2`. They reach production with the promotion, and this PR's CI and the staging deploy are where they are first exercised. From `main` the merge brings `.github/workflows/renovate.yml`, `.nvmrc`, `pnpm-lock.yaml`. On the merged tree `cross-spawn` is 7.1.2 only, and neither `pnpm audit` nor `pnpm audit --prod` reports any `cross-spawn` advisory. Three moderates remain in the full audit and are out of this card's scope. The promotion PR to `main` is the operator's to merge.
+
+## 2026-12-22 — `/login` and one `/about` headshot go through the image pipeline (PR into `staging`)
+
+Two raster imports were the only ones in `src/` without `?as=run`, so they
+skipped the image pipeline and the pages served the full-size files. Measured on production today at 1280 wide: `/login` transferred
+13.70 MB, of which the hero `stripMall.jpg` was 13,456,267 bytes (4096 px wide,
+drawn at most 1280); `/about` transferred 1.90 MB, of which `brent.jpeg` was
+1,266,650 bytes (2490 px wide, drawn 589). `SubHero` renders the string branch
+with `loading="eager" fetchpriority="high"`, so the 13 MB file was also the
+page's LCP request.
+
+The fix is the suffix on both imports. `SubHero` and `SquareImage` already
+branch on `typeof src === "object"` and give the two branches the same classes,
+and every other page takes the object branch, so nothing else changes. Measured
+on a local production build against production, image bytes per page:
+`/login` 13,458,438 → 157,240 at 1280, → 49,460 at 900, → 14,339 at 390;
+`/about` 1,603,802 → 380,092 at 1280, 1,502,372 → 280,833 at 900,
+1,332,515 → 73,376 at 390. Page height and the two images' boxes are identical
+at all three widths (`/login` 1213, 1251 and 1217 px tall; `/about` 7310, 5912
+and 7614), and the mean pixel difference over the image regions is 0.8 to 2.6
+of 255, which is re-encoding.
+
+What hid it: the smoke suite checks that routes render, the a11y gate scans a
+fixture page, and Lighthouse in this repo scores that same fixture, so no gate
+ever weighed a real page. The 11-25 fleet spot check loaded `/login` and saw 200. Found by the 12-22 Reddoor-wide review (slice F03), which summed
+`content-length` per page.
+
+What does change for a visitor, found by the review and not by my first
+check (which ran at device scale 1 and at most 1280 wide): the pipeline's
+widest file is 1920 px, so on a screen that wants more than 1920 image pixels
+(a 2x laptop, a 1440p or 4K monitor) the `/login` hero is now upscaled where
+the 4096 px original was downscaled. That is how the other three heroes
+already behave, under the same 30% black overlay. Both images also gain the
+blur-up placeholder and `width`/`height` attributes the other images have, and
+the headshot becomes `loading="lazy"` like its seven siblings. A 2560 px rung
+for heroes would be a site-wide choice and is not made here.
+
+Not done here: the source photos under `src/lib/assets` are still 160 MB and
+make the build take about four minutes (this build took over fifteen in a busy
+container); re-encoding them is a separate change.
+
+## 2026-12-22 — Without JavaScript the splash scrim no longer covers every page (F03-04)
+
+The layout server-renders a full-screen scrim (`fixed w-screen h-screen z-40`, `#140F09`) because `isTransitioning` starts `true`, and on a first load only `onMount` clears it. So a visitor with scripting switched off got the scrim and nothing else: a dark blank page on every route. The Reddoor-wide review found it (slice F03, finding F03-04) in the live `/about` markup, where the only `<noscript>` was the Typekit link.
+
+The scrim now carries a class, `splash-scrim`, and `app.html`'s existing `<noscript>` gains one rule, `.splash-scrim { display: none }`. A browser applies `<noscript>` content only when scripting is off, so a visitor with script sees exactly what they saw before: the same scrim, the same 250 ms minimum and the same 700 ms fade. There is no CSP on this site to refuse the inline style (that absence is its own finding, F03-09; whoever adds a CSP must allow this rule or move it to a stylesheet).
+
+`tests/smoke/no-js.spec.ts` loads `/` with `javaScriptEnabled: false` and asserts the scrim is in the markup (count 1) and hidden. The count matters: without it, renaming the class would leave the test measuring nothing and passing. The first version ran all six smoke routes; review round 1 measured `/about` taking 22.6 s of the 30 s limit on a cold dev server and 5 timeouts in 18 repeats, so it is one route now. The scrim and the rule both come from the layout and `app.html`, which every page shares, and the deploy preview showed the rule on all six routes and the 404. Mutants: with the `<noscript>` rule removed the test goes red on `toBeHidden`; with the class renamed on the div only, red on the count.
+
+Not done, and still open: `<noscript>` applies only when scripting is switched off. A visitor whose scripting is on but whose bundle is blocked, fails to load or throws before `onMount` still gets the scrim for good; fixing that means taking the scrim out of the server render or clearing it without the bundle. My first draft of this entry said this PR covered those visitors too, and review round 1 caught it. Below 1024 wide the menu button is script-only, so a visitor without script on a phone can read the page they landed on but has no header navigation. And the scrim still costs script visitors the wait before first paint on every page. Removing it from the server render is a visible design change and is the operator's call.
+
+Lands on `staging`. Production gets it when the operator promotes `staging` to `main`.
+
+## 2026-12-22 — `/home` answers 404 instead of a blank page (F03-07)
+
+The Reddoor-wide review (slice F03, finding F03-07) found a live blank page. Prismic holds six `page` documents; five have a named route folder and the sixth, `home`, is served at `/`. The `[uid]` catch-all's `entries()` listed all six, and its `+page.svelte` is an empty `<script></script>`, so the build also wrote `build/home.html`, which production serves at `/home`: 6,553 bytes, a 200, with the five nav labels as its only text and `<title>Espada</title>`. CLAUDE.md warned about this trap for any future uid and did not know the one page it had already caught.
+
+The catch-all's `load` now answers 404 for every uid and has no `entries()`. Nothing real was served by it: every page on this site is a named folder, and an unknown path already reached this load and got its 404 from the failed Prismic lookup. `handleEntryGeneratorMismatch: "ignore"` in `sveltekit.config.js` existed for this one generator, which emitted `/contact`, a route that is not prerenderable. The named routes keep their own `entries()`, and each of those emits only its own path, so nothing is left to mismatch and the option is gone (the clean build below passes without it), and `tests/kit-config.spec.ts` no longer asserts it.
+
+`sitemap.xml` used to map every `page` uid to `/<uid>`, which would advertise the next folderless document. It now lists only the six uids that have a route (`PAGE_PATHS`), so a new page needs its folder and its line there. Today's output is the same six URLs.
+
+Measured on a clean build (5m00s): no `build/home.html`; `build/sitemap.xml` holds the same six `<loc>` lines as staging's. The 404 case in `tests/smoke/pages.spec.ts` now also requests `/home` and expects 404: that spec and `tests/kit-config.spec.ts` pass, 17 of 17 (the suite's other 7 tests, the no-script and Vimeo specs, ran in CI and not locally). Mutant, the old `load` and `entries()` put back: that case goes red, "HTTP status for /home, expected 404, received 200".
+
+What a visitor sees: someone who types `/home` gets the site's 404 page and not an empty one. No link on the site points there and the sitemap never listed it. `/preview/home`, the same blank page through the optional preview segment, answers 404 too, as do `/HOME` and `/home.html`, which used to reach the static file. The 404 page itself is kit's bare default here (a status and a message under the nav); making it useful is a separate, visible change.
+
+Not done: `/home` is not redirected to `/`. A redirect is a choice about a URL nobody links to, and the finding asked for the 404.
+
+Lands on `staging`.
+
+## 2026-12-22 — A `cookie` pin that matches nothing and three `allowBuilds` lines with no package are gone (F03-19)
+
+The Reddoor-wide review (slice F03, finding F03-19) ran `pnpm why` on each pin in `pnpm-workspace.yaml`. The `cookie@<0.7.0` override matches nothing: the tree holds one `cookie`, 2.0.2, which `@sveltejs/kit` 3.5.3 asks for as `^2.0.1`. Its comment said kit "still declares ^0.6.0", which stopped being true with kit 3. `allowBuilds` named `@scarf/scarf`, `esbuild` and `protobufjs`; none of the three is a package in the lockfile (`esbuild` appears only as vite's optional peer; `sharp`, the control, is there at 0.35.6).
+
+This removes the override, its comment, and the three `allowBuilds` lines, and leaves a note of what went and why. The `sharp` override stays: `imagetools-core` 6 still declares `^0.33.1`.
+
+Proof that nothing moved. In place: `pnpm install --frozen-lockfile` refuses the old lockfile (`ERR_PNPM_LOCKFILE_CONFIG_MISMATCH`); `pnpm install --lockfile-only` changes one line of `pnpm-lock.yaml`, the `cookie` entry in its own `overrides:` list, and no resolved version; the frozen install passes after. From scratch, with no lockfile and the new file: `cookie` 2.0.2, `sharp` 0.35.6, and no `esbuild`, `protobufjs` or `@scarf/scarf` at all. Review scanned the 236 installed packages and found none with an install script, `sharp` 0.35.6 included (its binary arrives as a platform package), so today no `allowBuilds` content could stop the install; CI's clean install passing confirms it and proves nothing more.
+
+One consequence to know: pnpm fails an install when a package with a build script is not listed in `allowBuilds`. With the `@scarf/scarf: false` line gone, a future dependency that brings `@scarf/scarf` back will stop the install until someone lists it, where before it was silently refused. That is the safer of the two behaviours, and the new comment in the file says so. Review reproduced it on pnpm 12.5.1: an unlisted package with a postinstall script ends the install with `ERR_PNPM_IGNORED_BUILDS`.
+
+One thing for the next promotion: `main`'s lockfile still carries the `cookie` line, and a lockfile with that line fails a frozen install against this file. A normal merge of `staging` into `main` drops the one line cleanly; resolving a `pnpm-lock.yaml` conflict by taking `main`'s side whole would turn CI and the Netlify build red.
+
+`pnpm audit` is the same before and after: 1 critical, against pnpm itself (12.5.1 from `packageManager`; GHSA-jg5c-8mvg-5wph, fixed in 12.10.0). It is new today, has nothing to do with these pins, and is a fleet change recorded for the review, not made here.
+
+Not done: `minimumReleaseAge: 0`, which turns off pnpm's release-age hold. The finding names it and asks for no change; whether the hold should be on is a fleet decision.
+
+No runtime code, no rendered byte. Lands on `staging`.
+
+## 2026-12-22 — pnpm 12.30.1, past a critical advisory against pnpm itself
+
+The Reddoor-wide review's F03 slice found the package manager itself on the audit list: `packageManager` pinned pnpm 12.5.1, and GHSA-jg5c-8mvg-5wph ("pnpm v12 global-virtual-store escape", critical, `>=12.0.0 <12.10.0`) lets a malicious dependency's version string write files outside the store. It needs `enable-global-virtual-store=true`, which is off by default and which this repo does not set, though the advisory says pnpm turns it on for its own package-manager installs and runtime shims. The exposure is to the machines that install (CI, Netlify, a laptop), not to a visitor. The operator said yes to the bump on 12-22.
+
+The pin is now 12.30.1, the newest 12.x (published 12-17), not the 12.10.0 floor: the floor is eleven weeks old, and Renovate will not move the pin routinely, because the org preset disables pnpm minors and patches. Only a major or a security alert gets through, and one did while this was being written: Renovate's own security PRs, to 12.10.0, opened here as #150 (into `main`) and #151 (into `staging`). `package.json` is the only place the version is written by hand; CI's `pnpm/action-setup`, the codegen job's corepack and Netlify take it from there (Netlify's own version was not read from a build log; its deploy preview built).
+
+`pnpm-lock.yaml` has two YAML documents, and only the first one changed: the one pnpm keeps about itself. It moves from 12.5.1 to 12.30.1 and gains two platform builds (linux loong64, netbsd x64). The second document, the site's own dependencies, is byte-identical (103,431 bytes), so no package a build or a visitor gets has moved. The header has to move with the pin: with the old one, `pnpm install --frozen-lockfile` stops with `ERR_PNPM_FROZEN_LOCKFILE_WITH_OUTDATED_LOCKFILE`. My first draft said the opposite, because I had run `pnpm -v` first and that alone rewrites the header; review caught it and a clean folder settled it.
+
+`pnpm audit`: 1 critical before, "No known vulnerabilities found" after. From a clean tree on Node 24.24.0, the four gates were run: lint, svelte-check, build and `pnpm test` (24 specs). `ERR_PNPM_IGNORED_BUILDS` did not appear; `allowBuilds` is unchanged.
+
+One thing for the next promotion: a `pnpm-lock.yaml` conflict resolved by taking `main`'s side whole puts an older header under a 12.30.1 pin, and every frozen install (CI) then fails. Keep `staging`'s side of the header, or run a plain `pnpm install` and commit what it writes. `staging` already conflicts with `main` in the lockfile's dependency document without this change (svelte 5.61.1 against 5.63.0, among others); if #150 merges into `main` first, the header conflicts too.
+
+No runtime code, no rendered byte. Lands on `staging`.
+
+## 2026-12-24 — A visitor who leaves only a name and a phone number can send the contact form (F03-05)
+
+The form shows five boxes and marks none as required, so it invites a name and a phone number and nothing else. The central ingest refuses a submission that has neither an email nor a message, and the visitor was then told "Something went wrong sending your message. Please try again.", which could never work. The Reddoor-wide review found it (slice F03, finding F03-05).
+
+A phone-only submission now carries one line in the message field, "No message left. Please call.", which is what the ingest needs and what the client reads in the notification beside the name and number. The ingest rule itself is shared by every fleet site and was left alone. The finding's own fix was to make the email box required; that would have turned the same visitor away more politely. Run through the real normaliser and spam scorer in reddoorla/reddoor-maintenance, the phone-only lead is accepted and scores 0. The line is 29 characters on purpose: from 40 up, the ingest compares messages across submissions to find copied spam, and this one is the same every time.
+
+A form with no email, phone or message is now refused here and never sent. One failure message used to say "try again" and the other to email us, on a site that publishes no address; both now give the phone number from the page's own footer, 210.905.0500, and the failed-send one says what to check: "We couldn't send your message. Please check that you've left a complete email address or phone number, or call us at 210.905.0500." A message with no email or phone still goes through, as before.
+
+The action's options moved to `src/lib/server/contact-action.ts` so that `tests/contact-form.spec.ts` can run the real action against a stand-in ingest: `$app/env/private` does not resolve outside Vite, so nothing in the page's own server file could be tested. No test here had ever run the form before.
+
+One mistake worth keeping: the stand-in first answered `{ id }`, and the shared client counts a send as good only on `{ ok: true }`, so the name-and-phone test was red whatever the code did. The first round of mutations proved nothing for that test and was run again.
+
+Not done, and still true: with JavaScript off, a refused form comes back empty; the boxes have placeholders and no labels (roadmap R80's accessibility batch). Turnstile is unchanged and stays advisory. An address like `ana@gmail` passes the browser's own check and is refused by the ingest, phone number or not; the message says "complete" for that visitor.
+
+Review (three lenses) found minors only, all folded in: that word, a wrong sentence in this entry, and three things no test held, the probe's `testMode` marker, the line's length, and the reply copy and source URL.
+
+## 2026-12-24 — The splash scrim clears itself when no script arrives (F03-04, the open half)
+
+reddoorla/espada#147 cleared the scrim for a visitor with scripting switched off and left the other case open: scripting on, but the bundle blocked, failed or thrown before `onMount`. That visitor still got a dark page for good. The operator chose the remedy on 12-23: fade it in CSS.
+
+`.splash-scrim` now carries a CSS animation that waits 2.5 s and then fades over 700 ms to `opacity: 0`. It is a fallback under the script's own fade and not a replacement for it, because how the intro looks with script is a design call. The 2.5 s comes from production, sampled every frame on `/`, `/about` and `/contact` at 1280 and 390: script starts its fade 0.46 to 0.65 s after the scrim appears on a fast connection, and 0.67 to 1.92 s at 200 KB/s with 150 ms of latency. A visitor whose script takes longer than 2.5 s now sees the page before the script is ready, where they used to go on seeing the dark screen; when the script does arrive, it fades from whatever opacity is left and does not bring the scrim back.
+
+Review found the case I had reasoned away. I took every navigation to make a new scrim with a new timer. A click during the intro's own fade makes Svelte reuse the element instead, so the CSS timer, already well along, ran inside the navigation's scrim: the screen went dark, half cleared, jumped back to dark and snapped away. The layout now switches the CSS animation off at the first navigation, since script is plainly running by then. Round 2 found that was half a fix: Svelte also keeps the opacity it read when the first fade began, so after a late script the reused scrim cut to clear instead of fading. The scrim is now two layers, the CSS timer on the outer and script's fade on the inner, and neither can read the other's state.
+
+The `<noscript>` rule from #147 stays, so a visitor with scripting off never waits.
+
+One trap. Under `prefers-reduced-motion` the first version set the duration to `1ms`, and the scrim never quite cleared: the animation finished a rounding step short of its end, and `forwards` held opacity 1e-13 for good. `0s` ends exactly. (That version also ended in `visibility: hidden`, which made a late script's fade snap at the end; it is gone, and the scrim never took clicks anyway.) The test runs both motion settings because of this.
+
+`tests/smoke/scrim.spec.ts` aborts every script file, expects the scrim fully clear and still in the page (so CSS did it), and holds the 2.5 s; a second test holds that the timer is off after a navigation. Mutants, all red: the animation removed, the rule made to depend on a class that only script adds, the delay set to 0, and the navigation guard removed.
+
+Not done: the header's menu button below 1024 wide, the About page's "Show bio" and the accordions still need script.
+
+Lands on `staging`.
+
+## 2026-12-24 — `main` brought into `staging` for the promotion
+
+`main` had two Renovate merges `staging` lacked, #142 and #150. Maintenance's `staging-bring-main.mjs` stops when anything but the lockfile conflicts, and `package.json` conflicted too, on the `packageManager` line: 12.10.0 from `main`, 12.30.1 here. 12.30.1 stays, because it is the one past the critical advisory (#152).
+
+`pnpm-lock.yaml` was regenerated by pnpm 12.30.1 from the merged manifest. Taking `main`'s side whole would have broken CI: its lockfile was written by the other pnpm and still has the `cookie` override dropped in #149, and a frozen install refuses it (tried, as a control). Regenerating also took 42 newer in-range versions that neither branch had, among them `@sveltejs/kit` 3.7.0, `@sveltejs/adapter-netlify` 7.1.2, `vite` 8.4.6 and `rolldown` 1.6.0. They reach production with the promotion.
+
+## 2026-12-24 — Each photo is converted once, not four times, and CI's a11y step stops timing out (#153)
+
+`ci / ci` went red whenever GitHub handed out a slow machine: "Timed out waiting 300000ms from config.webServer", 9 of the 36 runs counted that morning since 12-22, every one with a `pnpm build` of 294 s or more. The a11y gate makes its own build, because it needs the test-only `/dev` pages, and it has 300 s to do it. Nearly all of a build here is svelte-img turning each photo into up to nine files, and vite-imagetools 6 has no cache, so the server pass and the client pass of both builds each did that work again.
+
+`image-cache.ts` wraps svelte-img's `imagetools()` and keeps each import's finished files in `node_modules/.cache/svelte-img` (29 entries, 40 MB). Measured in a 4-core container: a build takes 301 s before; 147 s with an empty cache, because the second pass reads what the first wrote; and 6 s after that, the gate's build with its extra flag included. The 300 s limit and the a11y assertions are untouched.
+
+On CI the a11y step took 168 to 303 s across the last 14 runs before this, two of them red. It took 24 s on this branch, and 29 s on a commit with an image missing its alt text, which it failed as it should (run 51658886939, reverted).
+
+The output is the same. All 250 image files match the old build in name and in content, and all 310 files match once SvelteKit's per-build version id is taken out. The prototype swapped the names of `starbucks.jpg` and `starbucks2.jpg`, which are the same photo twice; the file name is now part of the key, which costs one extra conversion and removes the swap.
+
+The key is the photo's bytes, its name, the import query, the options, and the installed versions of svelte-img, vite-imagetools, imagetools-core and sharp with its bundled libraries, read from `node_modules` and not written by hand. Options needed care: `JSON.stringify` turns a `URLSearchParams` or a function into nothing, so two different sets of widths would have shared a key.
+
+Two defects found on the way. The prototype put new file handles into the saved code one after another, which could replace a handle it had just written; it is one pass now. My first pattern for a handle stopped at the first `__`, but a handle is 22 characters of letters, digits, `$` and `_`, so at least one in 200 would have been cut short and shipped a broken image address in a green build. No handle in the real build had it; reading a saved file showed it.
+
+Review found a third: a damaged entry failed every later build until someone deleted the folder. It now counts as a miss and is replaced, and a cache that cannot be written is a warning.
+
+And one that misled me: the new spec first built its little sites under `test-results/`, and with it in the suite six smoke tests failed, most of them "a key press mounts the Vimeo player" and its siblings. That looked like the sandbox blocking Vimeo, but the same tests passed on the untouched branch. I then blamed files appearing in a folder the smoke specs' dev server watches; review showed that was wrong too. Vite gives a root that has no `package.json` the cache folder of the nearest one above it, so my spec's own dev server took over this project's `node_modules/.vite` while the smoke specs were using it, and their pages could no longer load kit's client. With its own `cacheDir` the same spec under `test-results/` breaks nothing. It now has that, and builds in the system's temp folder as well.
+
+Dev is untouched: it serves photos from memory and never reads or writes the cache. Nothing prunes old entries. A changed photo or a new sharp leaves the old ones behind, which matters only where `node_modules` outlives a build; delete the folder to clear it.
+
+Slow machines used to fail before `pnpm test` began, and now reach it. There the first load of `/about` or `/contact` on the dev server can pass its 30 s limit and need a retry (#159).
+
+Tried and ruled out before this (12-24): vite-imagetools 10, which has a cache, crashes under svelte-img; shrinking the source photos to 1920 px saves 19 of 232 s.
+
+Lands on `staging`.
+
+## 2026-12-26 — `main` brought into `staging` again, so the promotion can merge
+
+The promotion (#157) was checked and green on 12-24 and not yet merged when Renovate's #144 landed on `main` that evening. After that it conflicted in `pnpm-lock.yaml` and GitHub would not merge it. The operator chose to refresh it with #158 in it.
+
+Maintenance's `staging-bring-main.mjs` stopped: pnpm's own merge of the two lockfiles kept a pointer to `globals@17.15.0` and dropped the package ("Broken lockfile"). `pnpm install --lockfile-only --fix-lockfile` on the conflicted file got past it, and what it wrote is `staging`'s lockfile, byte for byte. That is right and not a loss: by the script's own check, `main` has nothing newer than `staging`, and `staging` is ahead on 11 packages, `vite` and `rolldown` among them. So all this merge changes is Renovate's pin in `.github/workflows/renovate.yml`.
+
+A check that lied first: I ran the script's regression check with the lockfiles passed in the wrong shape, and it reported none. It reported none for `main`'s older lockfile too, which cannot be true, and that gave it away.

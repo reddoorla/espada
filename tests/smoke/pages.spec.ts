@@ -51,7 +51,7 @@ for (const route of smokeRoutes) {
   });
 }
 
-test("404 page renders the custom error component", async ({ page }) => {
+test("an unknown path, and /home, answer 404 with the error page", async ({ page }) => {
   // The browser logs a top-level "Failed to load resource: 404" for the page
   // itself — expected on a 404 route, not a bug. Allow it here.
   const errors = attachConsoleWatcher(page, [/Failed to load resource.*404/i]);
@@ -59,6 +59,9 @@ test("404 page renders the custom error component", async ({ page }) => {
     waitUntil: "domcontentloaded",
   });
   expect(response?.status()).toBe(404);
+  // "home" is a real Prismic `page` uid with no route folder (it is served at
+  // "/"), and it used to ship as a blank 200 page.
+  expect((await page.request.get("/home")).status(), "HTTP status for /home").toBe(404);
   // The [uid] catch-all throws error(404); this repo has no custom
   // +error.svelte, so SvelteKit's default error page renders the "404" status.
   await expect(page.getByText("404", { exact: false }).first()).toBeVisible();

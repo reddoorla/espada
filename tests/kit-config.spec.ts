@@ -84,12 +84,9 @@ test.describe("the SvelteKit config reaches the sveltekit() plugin", () => {
     expect(existsSync(join(repoRoot, "svelte.config.ts"))).toBe(false);
   });
 
-  test("hands kit the Netlify adapter and the prerender mismatch handler", async () => {
+  test("hands kit the Netlify adapter", async () => {
     const options = await kitOptions();
     expect((options.adapter as { name: string }).name).toBe("@sveltejs/adapter-netlify");
-    expect(
-      (options.prerender as { handleEntryGeneratorMismatch: unknown }).handleEntryGeneratorMismatch,
-    ).toBe("ignore");
   });
 
   test("keeps `$lib` resolving: kit 3 no longer provides it", async () => {

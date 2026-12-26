@@ -69,6 +69,7 @@
 
   let isOverlayVisible = $state(false);
   let isTransitioning = $state(true);
+  let hasNavigated = $state(false);
 
   // false during SSR; the client instance re-evaluates with the real setting.
   const reducedMotion = prefersReducedMotion();
@@ -83,6 +84,7 @@
   });
 
   onNavigate(() => {
+    hasNavigated = true;
     isTransitioning = true;
 
     setTimeout(() => {
@@ -102,11 +104,18 @@
   {/if}
 </svelte:head>
 
+<!-- Two layers, because two things can clear the scrim. The outer one carries
+     the CSS timer for when script never arrives (app.css); the inner one is
+     script's own fade. On one element they fight: a click during the fade makes
+     Svelte reuse it, timer and part-cleared opacity included. From the first
+     navigation on, the timer is off. -->
 {#if isTransitioning}
   <div
-    class="bg-[#140F09] z-40 fixed w-screen h-screen top-0 left-0 pointer-events-none"
-    out:fade={{ duration: reducedMotion ? 0 : 700 }}
-  ></div>
+    class="splash-scrim z-40 fixed w-screen h-screen top-0 left-0 pointer-events-none"
+    style:animation={hasNavigated ? "none" : undefined}
+  >
+    <div class="bg-[#140F09] w-full h-full" out:fade={{ duration: reducedMotion ? 0 : 700 }}></div>
+  </div>
 {/if}
 
 {#if isOverlayVisible}

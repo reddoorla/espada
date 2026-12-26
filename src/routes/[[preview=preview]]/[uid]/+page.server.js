@@ -1,30 +1,9 @@
-import { asText } from "@prismicio/client";
 import { error } from "@sveltejs/kit";
 
-import { createClient } from "$lib/prismicio";
-
-export async function load({ params, fetch, cookies }) {
-  const client = createClient({ fetch, cookies });
-
-  const page = await client.getByUID("page", params.uid).catch(() => {
-    throw error(404, "Page not found");
-  });
-
-  return {
-    page,
-    title: asText(page.data.title),
-    meta_description: page.data.meta_description,
-    meta_title: page.data.meta_title,
-    meta_image: page.data.meta_image.url,
-  };
-}
-
-export async function entries() {
-  const client = createClient();
-
-  const pages = await client.getAllByType("page");
-
-  return pages.map((page) => {
-    return { uid: page.uid };
-  });
+// Every page on this site is a named route folder beside this one. This
+// catch-all has an empty +page.svelte, so a `page` document with no folder of
+// its own (today only "home", which is served at "/") must answer 404 here and
+// not ship as a blank page.
+export function load() {
+  error(404, "Page not found");
 }
