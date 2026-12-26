@@ -387,3 +387,11 @@ Slow machines used to fail before `pnpm test` began, and now reach it. There the
 Tried and ruled out before this (12-24): vite-imagetools 10, which has a cache, crashes under svelte-img; shrinking the source photos to 1920 px saves 19 of 232 s.
 
 Lands on `staging`.
+
+## 2026-12-26 — `main` brought into `staging` again, so the promotion can merge
+
+The promotion (#157) was checked and green on 12-24 and not yet merged when Renovate's #144 landed on `main` that evening. After that it conflicted in `pnpm-lock.yaml` and GitHub would not merge it. The operator chose to refresh it with #158 in it.
+
+Maintenance's `staging-bring-main.mjs` stopped: pnpm's own merge of the two lockfiles kept a pointer to `globals@17.15.0` and dropped the package ("Broken lockfile"). `pnpm install --lockfile-only --fix-lockfile` on the conflicted file got past it, and what it wrote is `staging`'s lockfile, byte for byte. That is right and not a loss: by the script's own check, `main` has nothing newer than `staging`, and `staging` is ahead on 11 packages, `vite` and `rolldown` among them. So all this merge changes is Renovate's pin in `.github/workflows/renovate.yml`.
+
+A check that lied first: I ran the script's regression check with the lockfiles passed in the wrong shape, and it reported none. It reported none for `main`'s older lockfile too, which cannot be true, and that gave it away.
