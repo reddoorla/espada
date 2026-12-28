@@ -364,6 +364,8 @@ Lands on `staging`.
 
 ## 2026-12-24 — Each photo is converted once, not four times, and CI's a11y step stops timing out (#153)
 
+> Superseded in part by 2026-12-26 — Dev reads the build's photos, and Prismic previews use the upstream component.
+
 `ci / ci` went red whenever GitHub handed out a slow machine: "Timed out waiting 300000ms from config.webServer", 9 of the 36 runs counted that morning since 12-22, every one with a `pnpm build` of 294 s or more. The a11y gate makes its own build, because it needs the test-only `/dev` pages, and it has 300 s to do it. Nearly all of a build here is svelte-img turning each photo into up to nine files, and vite-imagetools 6 has no cache, so the server pass and the client pass of both builds each did that work again.
 
 `image-cache.ts` wraps svelte-img's `imagetools()` and keeps each import's finished files in `node_modules/.cache/svelte-img` (29 entries, 40 MB). Measured in a 4-core container: a build takes 301 s before; 147 s with an empty cache, because the second pass reads what the first wrote; and 6 s after that, the gate's build with its extra flag included. The 300 s limit and the a11y assertions are untouched.
@@ -395,3 +397,15 @@ The promotion (#157) was checked and green on 12-24 and not yet merged when Reno
 Maintenance's `staging-bring-main.mjs` stopped: pnpm's own merge of the two lockfiles kept a pointer to `globals@17.15.0` and dropped the package ("Broken lockfile"). `pnpm install --lockfile-only --fix-lockfile` on the conflicted file got past it, and what it wrote is `staging`'s lockfile, byte for byte. That is right and not a loss: by the script's own check, `main` has nothing newer than `staging`, and `staging` is ahead on 11 packages, `vite` and `rolldown` among them. So all this merge changes is Renovate's pin in `.github/workflows/renovate.yml`.
 
 A check that lied first: I ran the script's regression check with the lockfiles passed in the wrong shape, and it reported none. It reported none for `main`'s older lockfile too, which cannot be true, and that gave it away.
+
+## 2026-12-26 — Dev reads the build's photos, and Prismic previews use the upstream component (`claude/issue-cleanup-16`, into `staging`)
+
+Closes #88, #117 and #159.
+
+**Photos in dev (#159).** The first load of `/about` on the dev server converted its photos on the spot, about 27 s in a 4-core container, so on a slow runner the smoke tests passed only on a retry. CI builds before it tests, so the photos were already in `node_modules/.cache/svelte-img`. Dev now reads them there. It never writes: a photo no build has saved is converted live, as before. Dev emits no files, so the saved code's file handles become addresses under vite-imagetools' own `/@imagetools/` path, answered by a small middleware in front of its own. Its ids are 40 digits and ours are longer, so the two cannot meet. The first version read the saved entry on every request, so clearing the folder under a running server broke every photo until a restart; review found that, and dev now keeps what it has handed out in memory. This corrects the 12-24 entry's "dev is untouched".
+
+**Previews (#117).** The local `PrismicPreview.svelte` existed until `@prismicio/svelte` shipped a kit 3 release; 3.x is that, so the copy is gone. Upstream asks for Prismic's toolbar v5. That made `?path=` reachable: v5 share links carry it, and `redirectToPreviewURL` sends the visitor to it as it came. Every page outside `/preview` is prerendered, so `?path=/about` would show the published page. A link shared from inside a preview already names `/preview/about`, so this is a guard, not a repair. `/api/preview` puts `/preview` in front when it is missing.
+
+A test that lied first: the preview test passed, and then failed under a mutation that could not have caused it. It uses the repository's published ref as its token, and the real v5 toolbar, seeing no editor's session, cleared the cookie while the test looked for it. The toolbar is now blocked in that test and its events are sent by hand. So an editor's own draft, in the real toolbar, is still not covered by anything automatic.
+
+**Config gate (#88).** The origin check also sets `CONTEXT` and `NODE_ENV`, as a Netlify production build does.

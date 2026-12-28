@@ -2,11 +2,11 @@
 // cache that is wrong ships the wrong photo with a green build, so these run
 // real Vite builds over one small photo. They need no browser.
 import { test, expect } from "@playwright/test";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
-import { build, createServer, type InlineConfig, type Rolldown } from "vite";
+import { build, createServer, type InlineConfig, type Rolldown, type ViteDevServer } from "vite";
 import { cachedImagetools, installedVersions } from "../image-cache";
 
 type Setup = Parameters<typeof cachedImagetools>;
@@ -55,6 +55,27 @@ async function run(root: string, ...setup: Setup): Promise<Output> {
       .sort((a, b) => a.name.localeCompare(b.name)),
   };
 }
+
+/** One module and what its image addresses answer, from a dev server. */
+async function dev(root: string, module: string) {
+  const server = await createServer({
+    ...config(root),
+    cacheDir: join(root, "vite-cache"),
+    server: { port: 0 },
+  });
+  open.push(server);
+  await server.listen();
+  const origin = server.resolvedUrls?.local[0];
+  if (!origin) throw new Error("the dev server gave no address");
+  const code = await (await fetch(new URL(module, origin))).text();
+  const get = async (path: string) => {
+    const image = await fetch(new URL(path, origin));
+    return { type: image.headers.get("content-type") ?? "", body: await image.text() };
+  };
+  return { code, get };
+}
+const open: ViteDevServer[] = [];
+test.afterEach(() => Promise.all(open.splice(0).map((server) => server.close())));
 
 const cacheFolder = (root: string) => join(root, "node_modules/.cache/svelte-img");
 const entries = (root: string) => readdirSync(cacheFolder(root));
@@ -157,6 +178,39 @@ test("builds running side by side agree and leave no partial file", async () => 
   for (const other of others) expect(other).toEqual(first);
   expect(await run(root)).toEqual(first);
   expect(entries(root)).toEqual([expect.stringMatching(/^[0-9a-f]{64}\.json$/)]);
+});
+
+// The first load of a page in dev used to convert its photos on the spot, which
+// timed the smoke tests out on a slow runner (#159).
+test("dev after a build serves what the build saved", async () => {
+  await run(root);
+  const entry = join(cacheFolder(root), entries(root)[0]);
+  const saved = JSON.parse(readFileSync(entry, "utf8"));
+  saved.files.forEach((file: { base64: string }, i: number) => {
+    file.base64 = Buffer.from(`from the cache ${i}`).toString("base64");
+  });
+  writeFileSync(entry, JSON.stringify(saved));
+  const { code, get } = await dev(root, "/photo.jpg?import&as=run");
+  const sources = [...new Set(code.match(/\/@imagetools\/[0-9a-f]+/g))];
+  expect(sources, code).toHaveLength(3);
+  expect(code).not.toContain("__VITE_ASSET__");
+  // Clearing the folder is how a stale entry is dropped; the running server goes on.
+  rmSync(cacheFolder(root), { recursive: true });
+  const bodies = [];
+  for (const src of sources) {
+    const image = await get(src);
+    expect(image.type).toMatch(/^image\/(avif|webp|jpeg|jpg)$/);
+    bodies.push(image.body);
+  }
+  expect(bodies.sort()).toEqual(["from the cache 0", "from the cache 1", "from the cache 2"]);
+});
+
+test("dev converts a photo no build has saved, and saves nothing", async () => {
+  const { code, get } = await dev(root, "/photo.jpg?import&as=run");
+  const src = /\/@imagetools\/[0-9a-f]+/.exec(code)?.[0];
+  expect(src, code).toBeTruthy();
+  expect((await get(src!)).type).toMatch(/^image\//);
+  expect(existsSync(cacheFolder(root))).toBe(false);
 });
 
 test("dev after a build serves the photo itself and leaves the cache alone", async () => {

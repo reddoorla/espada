@@ -49,7 +49,15 @@ async function kitOptions(): Promise<Record<string, unknown>> {
 
 // What a Netlify build sets, so a config that only sets an origin on Netlify
 // (the starter gates on `CI || NETLIFY`) is caught too.
-const NETLIFY_BUILD_ENV = { NETLIFY: "true", CI: "true", URL: "https://www.example.com" };
+const NETLIFY_BUILD_ENV = {
+  NETLIFY: "true",
+  CI: "true",
+  // Netlify sets CONTEXT on every build, and Vite sets NODE_ENV before it loads
+  // the config; `loadConfigFromFile` below skips that step.
+  CONTEXT: "production",
+  NODE_ENV: "production",
+  URL: "https://www.example.com",
+};
 
 async function withNetlifyEnv<T>(run: () => Promise<T>): Promise<T> {
   const names = [
@@ -59,6 +67,8 @@ async function withNetlifyEnv<T>(run: () => Promise<T>): Promise<T> {
     "SITE_NAME",
     "NETLIFY",
     "CI",
+    "CONTEXT",
+    "NODE_ENV",
     "VITE_REDDOOR_GATE_FIXTURES",
   ] as const;
   const saved = Object.fromEntries(names.map((n) => [n, process.env[n]]));

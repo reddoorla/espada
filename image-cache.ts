@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { createRequire, findPackageJSON } from "node:module";
-import { basename, join } from "node:path";
+import { basename, extname, join } from "node:path";
 import { imagetools } from "@zerodevx/svelte-img/vite";
 import type { Plugin } from "vite";
 
@@ -26,6 +26,12 @@ type ImagetoolsLoad = (this: LoadContext, id: string) => Promise<string | null>;
 const IMAGE_IMPORT = /^([^?]+\.(?:avif|gif|heif|jpeg|jpg|png|tiff|webp))\?(.+)$/;
 // Greedy on purpose: a handle can hold "__" itself.
 const ASSET_TOKEN = /__VITE_ASSET__([\w$]+)__/g;
+
+// Where dev serves a saved photo: vite-imagetools' own path, then the entry's
+// 64-digit key and the file's place in it. Its own ids are 40 digits long, so
+// the two never meet.
+const DEV_IMAGES = "@imagetools/";
+const cacheFolder = (root: string) => join(root, "node_modules/.cache/svelte-img");
 
 function packageJsonPath(name: string, importer: string): string {
   const path = findPackageJSON(name, importer);
@@ -63,6 +69,11 @@ function readSaved(entry: string): SavedImport | undefined {
  * pass, the client pass and the a11y gate's own build each converted every photo
  * again, and on a slow runner that outlasted the gate's 300 s limit (#153).
  *
+ * The dev server reads what a build saved but never writes: converting on the
+ * first load took 27 s on /about, so on a slow runner the smoke tests, which run
+ * after the build, passed only on a retry (#159). A photo no build has saved is
+ * converted in dev as before.
+ *
  * shortcut: an option that is a function is keyed by its source text, so a value
  * it closes over is not seen. Clear the folder after changing one.
  */
@@ -74,13 +85,31 @@ export function cachedImagetools(
   const convert = plugin.load as unknown as ImagetoolsLoad;
   const setup = JSON.stringify([versions, options], describeOption);
 
+  // What dev has given an address to. Kept here, not read again per request, so
+  // clearing the folder under a running server breaks nothing.
+  const devImages = new Map<string, { name: string; body: Buffer }>();
+
   return {
     ...plugin,
+    configureServer(server) {
+      const { base } = server.config;
+      const prefix = `${base.replace(/\/$/, "")}/${DEV_IMAGES}`;
+      server.middlewares.use((req, res, next) => {
+        const image = devImages.get(req.url?.split(prefix)[1] ?? "");
+        if (!image) return next();
+        res.setHeader("Content-Type", `image/${extname(image.name).slice(1)}`);
+        res.setHeader("Cache-Control", "max-age=360000");
+        res.end(image.body);
+      });
+      return (plugin.configureServer as (this: unknown, s: typeof server) => void).call(
+        this,
+        server,
+      );
+    },
     async load(id) {
-      const { command, root, json } = this.environment.config;
+      const { command, root, json, base } = this.environment.config;
       const [, file, query] = IMAGE_IMPORT.exec(id) ?? [];
-      // Dev serves images from memory and emits no files, so there is nothing to save.
-      if (command === "serve" || !file || !existsSync(file)) {
+      if (!file || !existsSync(file)) {
         return convert.call(this as unknown as LoadContext, id);
       }
 
@@ -88,10 +117,22 @@ export function cachedImagetools(
         .update(JSON.stringify([setup, json.namedExports, basename(file), query]))
         .update(readFileSync(file))
         .digest("hex");
-      const directory = join(root, "node_modules/.cache/svelte-img");
+      const directory = cacheFolder(root);
       const entry = join(directory, `${key}.json`);
 
       const saved = readSaved(entry);
+      if (command === "serve") {
+        // Dev emits no files: it hands out addresses, and the middleware above answers them.
+        if (!saved) return convert.call(this as unknown as LoadContext, id);
+        const ids = new Map<string, string>();
+        saved.files.forEach(({ handle, name, base64 }, place) => {
+          const id = key + place.toString(16);
+          ids.set(handle, id);
+          devImages.set(id, { name, body: Buffer.from(base64, "base64") });
+        });
+        const prefix = `${base.replace(/\/$/, "")}/${DEV_IMAGES}`;
+        return saved.code.replace(ASSET_TOKEN, (_token, old) => prefix + ids.get(old));
+      }
       if (saved) {
         const handles = new Map(
           saved.files.map(({ handle, name, base64 }) => [
