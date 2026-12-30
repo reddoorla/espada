@@ -409,3 +409,15 @@ Closes #88, #117 and #159.
 A test that lied first: the preview test passed, and then failed under a mutation that could not have caused it. It uses the repository's published ref as its token, and the real v5 toolbar, seeing no editor's session, cleared the cookie while the test looked for it. The toolbar is now blocked in that test and its events are sent by hand. So an editor's own draft, in the real toolbar, is still not covered by anything automatic.
 
 **Config gate (#88).** The origin check also sets `CONTEXT` and `NODE_ENV`, as a Netlify production build does.
+
+## 2026-12-30 — Maintenance tools 0.127.0, and a contact form that does not wait on a hung Prismic
+
+The confirmation email's wording is read from Prismic while a visitor's form is being sent. If Prismic accepted the connection and then went quiet, that read had no time limit, so the visitor waited until the function was killed (reddoorla/hedloc#88). `@reddoorla/maintenance` 0.127.0 gives each read a limit and falls back to its own wording. `reply-copy.ts` now also passes the package's abort signal to Prismic's client. Without that the limit frees the form but not the request: the client shares one in-flight request per URL, so a hung one would hold up later page loads as well.
+
+This site has no unit-test runner, so nothing here pins the signal; the same file is pinned in reddoor-starter.
+
+The prerendered pages are the same HTML before and after.
+
+`main-gate.yml` is the current template: a failure that is not the network's is reported at once instead of after 40 seconds (reddoorla/reddoor-maintenance#1897).
+
+Lands on `staging`. Production gets it at the operator's next staging → main promotion.
