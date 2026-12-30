@@ -39,3 +39,4 @@ test-results/
 
 # canonical entries from @reddoorla/maintenance sync-configs
 .reddoor-a11y/
+.reddoor-a11y-spec-*/
