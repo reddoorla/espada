@@ -409,3 +409,42 @@ Closes #88, #117 and #159.
 A test that lied first: the preview test passed, and then failed under a mutation that could not have caused it. It uses the repository's published ref as its token, and the real v5 toolbar, seeing no editor's session, cleared the cookie while the test looked for it. The toolbar is now blocked in that test and its events are sent by hand. So an editor's own draft, in the real toolbar, is still not covered by anything automatic.
 
 **Config gate (#88).** The origin check also sets `CONTEXT` and `NODE_ENV`, as a Netlify production build does.
+
+## 2026-12-30 — Maintenance tools 0.127.0, and a contact form that does not wait on a hung Prismic
+
+The confirmation email's wording is read from Prismic while a visitor's form is being sent. If Prismic accepted the connection and then went quiet, that read had no time limit, so the visitor waited until the function was killed (reddoorla/hedloc#88). `@reddoorla/maintenance` 0.127.0 gives each read a limit and falls back to its own wording. `reply-copy.ts` now also passes the package's abort signal to Prismic's client. Without that the limit frees the form but not the request: the client shares one in-flight request per URL, so a hung one would hold up later page loads as well.
+
+This site has no unit-test runner, so nothing here pins the signal; the same file is pinned in reddoor-starter.
+
+The prerendered pages are the same HTML before and after.
+
+`main-gate.yml` is the current template: a failure that is not the network's is reported at once instead of after 40 seconds (reddoorla/reddoor-maintenance#1897).
+
+Lands on `staging`. Production gets it at the operator's next staging → main promotion.
+
+## 2026-12-30: the standard security headers, without the subdomain rule (`feat/security-headers`)
+
+This site sent none of the fleet's standard security headers, which is one
+reason reddoorla/reddoor-maintenance#1007 stays open. The operator approved them
+on 12-30 ("Add the safe headers"), with one left out: our usual
+`Strict-Transport-Security` line also covers every subdomain of the client's
+address for two years, so a mail or portal host still on plain http would stop
+opening. Netlify's own line stays.
+
+Two things a copy of another site's `netlify.toml` would have got wrong. Netlify
+applies `[[headers]]` to static files only, so a page a function renders
+(`/contact`, a 404) got nothing; `src/hooks.server.ts` now sets the same values,
+and the new spec fails when the two differ. And `/slice-simulator` was
+prerendered, so it would have carried `X-Frame-Options: SAMEORIGIN` and every
+slice preview in Prismic would have failed. It is server-rendered now and names
+Prismic as its framer instead.
+
+The spec frames the page in a real browser. Its first version framed
+`localhost`, which Chrome refuses from any public page, so the "cannot frame"
+cases passed whatever the headers said. It now serves the site under a made-up
+public name. With the simulator treated as an ordinary page two cases go red;
+with no hook, six of seven.
+
+The review found the spec would have stayed green if the simulator were
+prerendered again, because the suite runs on the dev server, where the hook
+answers every page. It now also holds `prerender = false`.
